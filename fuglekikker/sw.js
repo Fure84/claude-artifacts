@@ -1,6 +1,6 @@
 // Gjør at siden virker uten nett. Modellfilene lagres av worker.js i en egen cache.
 const SHELL = 'fuglekikker-skall-1';
-const FILES = ['./', 'app.js', 'worker.js', 'species.js',
+const FILES = ['./', 'app.js', 'worker.js', 'frames.js', 'species.js',
   'vendor/ort.wasm.min.mjs', 'vendor/ort-wasm-simd-threaded.mjs', 'vendor/ort-wasm-simd-threaded.wasm'];
 
 self.addEventListener('install', e => e.waitUntil(

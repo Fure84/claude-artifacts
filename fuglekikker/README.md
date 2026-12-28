@@ -5,10 +5,12 @@ Alt kjører i nettleseren. Ingen bilder sendes noe sted.
 
 - `species.js`: norske artsnavn. Stjerne foran betyr sjelden gjest (må ligne tydeligere for å bli foreslått).
 - `worker.js`: modellen og utregningen av prosenten.
+- `frames.js`: velger de skarpeste av flere bilder og slår sammen svarene.
 - `app.js`, `index.html`: kamera, zoom og visning.
 - `sw.js`: gjør at siden virker uten nett. Øk tallet i `SHELL` når filer i `vendor/` endres.
 
 Test lokalt: `python3 -m http.server`, og åpne `http://localhost:8000/fuglekikker/`.
+Enhetstester: `node --test fuglekikker/test/*.mjs`.
 
 ## Lisenser
 

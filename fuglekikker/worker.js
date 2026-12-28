@@ -1,6 +1,7 @@
 // Kjører fuglemodellen utenfor hovedtråden, slik at kamerabildet ikke hakker.
 import * as ort from './vendor/ort.wasm.min.mjs';
 import { SPECIES } from './species.js';
+import { blend, keep } from './frames.js';
 
 const CACHE = 'fuglekikker-modell-1';
 const FILES = [
@@ -18,7 +19,8 @@ const PROBE = { bias: 1.7004907607405835, a: 1.248338657716024, b: 2.18216003419
 // Skjønnsmessig: hvor mye tydeligere bildet må være for sjeldne og for ikke-norske arter.
 const RARE_PENALTY = 2.5, FOREIGN_PENALTY = 5;
 
-let session, scales, q, nSpecies, norse, prior, foreignNames, ema = null;
+let session, scales, q, nSpecies, norse, prior, foreignNames;
+let seen = [], seenView = null; // bilder av samme utsnitt, som svaret regnes ut fra
 
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
@@ -141,7 +143,7 @@ const rowDot = (r, e) => {
   return s * scales[r];
 };
 
-async function identify({ id, pixels, n, live }) {
+async function identify({ view, pixels, n, sharp, live }) {
   const t0 = performance.now();
   const input = new ort.Tensor('float32', toTensor(new Uint8ClampedArray(pixels), n), [1, 3, SIDE, SIDE]);
   const res = await session.run({ [session.inputNames[0]]: input });
@@ -155,24 +157,24 @@ async function identify({ id, pixels, n, live }) {
   for (let s = 0; s < nSpecies; s++) { p[s] = rowDot(s, e) / TEMPERATURE + prior[s]; if (p[s] > max) max = p[s]; }
   let sum = 0;
   for (let s = 0; s < nSpecies; s++) sum += (p[s] = Math.exp(p[s] - max));
-  // Prosenten er P(fugl) × P(art | fugl). Direktebilder jevnes over de siste rutene.
-  for (let s = 0; s < nSpecies; s++) p[s] = p[s] / sum * pBird;
-  let bird = pBird;
-  if (live && ema) {
-    for (let s = 0; s < nSpecies; s++) p[s] = 0.5 * p[s] + 0.5 * ema.p[s];
-    bird = 0.5 * pBird + 0.5 * ema.bird;
-  }
-  ema = live ? { p, bird } : null;
+  // Prosenten er P(fugl) × P(art | fugl), som snitt over de skarpeste bildene av utsnittet.
+  const one = new Float32Array(nSpecies);
+  for (let s = 0; s < nSpecies; s++) one[s] = p[s] / sum * pBird;
+  if (view !== seenView) { seen = []; seenView = view; }
+  const at = performance.now();
+  seen.push({ p: one, bird: pBird, sharp, at });
+  if (live) seen = keep(seen, at);
+  const { p: mean, bird } = blend(seen);
 
   let foreign = 0, fi = -1;
   const top = [];
   for (let s = 0; s < nSpecies; s++) {
-    if (norse.has(s)) top.push([p[s], s]);
-    else { foreign += p[s]; if (fi < 0 || p[s] > p[fi]) fi = s; }
+    if (norse.has(s)) top.push([mean[s], s]);
+    else { foreign += mean[s]; if (fi < 0 || mean[s] > mean[fi]) fi = s; }
   }
   top.sort((a, b) => b[0] - a[0]);
   postMessage({
-    type: 'result', id, live, bird, foreign,
+    type: 'result', view, live, frames: seen.length, bird, foreign,
     foreignName: foreignNames[fi][1],
     top: top.slice(0, 4).map(([v, s]) => ({ ...norse.get(s), p: v })),
     ms: Math.round(performance.now() - t0),
@@ -182,9 +184,8 @@ async function identify({ id, pixels, n, live }) {
 onmessage = async ({ data }) => {
   try {
     if (data.type === 'load') await load();
-    else if (data.type === 'reset') ema = null;
     else await identify(data);
   } catch (err) {
-    postMessage({ type: 'error', during: data.type, id: data.id, message: String(err && err.message || err) });
+    postMessage({ type: 'error', during: data.type, message: String(err && err.message || err) });
   }
 };

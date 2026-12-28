@@ -1,10 +1,16 @@
+import { BURST, LIVE_MAX_ZOOM, nextZoom, photoMaxZoom, photoShrink, sharpest, sharpness } from './frames.js';
+
 const $ = id => document.getElementById(id);
 const stage = $('stage'), video = $('video'), still = $('still');
 const NOT_BIRD = 0.374; // WingDex sin grense for «dette er ikke en fugl»
-const MAX_ZOOM = 8;
+const SAMPLE_MS = 120, BURST_MS = 180;
 
 let mode = 'none';               // 'live' | 'photo'
-let ready = false, busy = false, reqId = 0, last = null;
+let ready = false, busy = false, last = null;
+let view = 0;                    // øker når utsnittet endres, så svar fra ulike utsnitt ikke blandes
+let best = null;                 // direkte: skarpeste utsnitt siden sist modellen fikk et
+let shots = [], shotNo = 0;      // bilde: lerretene som skal gjenkjennes, skarpest først
+let bursting = false;
 let track = null, hwZoom = 1, zoomCaps = null;
 let zoom = 1, center = { x: 0, y: 0 }, hinted = false;
 let min = 70;
@@ -28,9 +34,8 @@ worker.onmessage = ({ data: m }) => {
   } else if (m.type === 'result') {
     busy = false;
     window.__last = m;
-    if (m.id === reqId) { last = m; render(); }
-    if (mode === 'live') setTimeout(tick, 60);
-    else if (m.id !== reqId) tick();
+    if (!bursting && (mode === 'live' ? m.live : m.view === view)) { last = m; render(); }
+    tick();
   } else if (m.type === 'error') {
     busy = false;
     const text = m.during === 'load'
@@ -90,24 +95,42 @@ video.addEventListener('resize', layout);
 /* ---------- Gjenkjenning ---------- */
 const crop = document.createElement('canvas');
 const cropCtx = crop.getContext('2d', { willReadFrequently: true });
-function tick() {
-  if (!ready || busy || mode === 'none' || document.hidden) return;
-  if (mode === 'live' && (video.readyState < 2 || !video.videoWidth)) return void setTimeout(tick, 150);
-  const side = ringBox().d / scale();
-  if (!(side > 0)) return void setTimeout(tick, 150);
+const ringSide = () => ringBox().d / scale();
+function grab(src, side, c = center) {
   const n = Math.round(Math.min(448, Math.max(32, side)));
   crop.width = crop.height = n;
   cropCtx.imageSmoothingQuality = 'high';
-  cropCtx.drawImage(source(), center.x - side / 2, center.y - side / 2, side, side, 0, 0, n, n);
-  const px = cropCtx.getImageData(0, 0, n, n).data.buffer;
-  busy = true;
-  worker.postMessage({ type: 'identify', id: ++reqId, pixels: px, n, live: mode === 'live' }, [px]);
+  cropCtx.drawImage(src, c.x - side / 2, c.y - side / 2, side, side, 0, 0, n, n);
+  const px = cropCtx.getImageData(0, 0, n, n).data;
+  return { px, n, sharp: sharpness(px, n) };
 }
+function identify({ px, n, sharp }) {
+  busy = true;
+  worker.postMessage({ type: 'identify', view, pixels: px.buffer, n, sharp, live: mode === 'live' }, [px.buffer]);
+}
+function tick() {
+  if (!ready || busy || bursting || mode === 'none' || document.hidden) return;
+  if (mode === 'live') {
+    if (best) { identify(best); best = null; }
+  } else if (shotNo < shots.length && ringSide() > 0) identify(grab(shots[shotNo++], ringSide()));
+}
+// Kameraet prøves oftere enn modellen rekker å svare, og bare det skarpeste brukes.
+setInterval(() => {
+  if (mode !== 'live' || !ready || bursting || document.hidden || video.readyState < 2 || !video.videoWidth) return;
+  const side = ringSide();
+  if (!(side > 0)) return;
+  const f = grab(video, side);
+  if (!best || f.sharp > best.sharp) best = f;
+  tick();
+}, SAMPLE_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+function newView() { view++; best = null; shotNo = 0; }
 let pending;
 function photoChanged() { // vent til fingeren er i ro
+  newView();
+  shotNo = shots.length;
   clearTimeout(pending);
-  pending = setTimeout(() => { reqId++; tick(); }, 180);
+  pending = setTimeout(() => { shotNo = 0; tick(); }, 180);
 }
 
 /* ---------- Svar ---------- */
@@ -151,8 +174,8 @@ function hint(text) {
   setTimeout(() => { $('hint').hidden = true; }, 5000);
 }
 function enter(next) {
-  mode = next; zoom = 1; last = null; reqId++;
-  worker.postMessage({ type: 'reset' });
+  mode = next; zoom = 1; last = null; shots = []; newView();
+  clearTimeout(pending);
   $('start').hidden = true;
   video.hidden = next !== 'live'; still.hidden = next !== 'photo';
   $('shot').textContent = next === 'live' ? 'Frys bildet' : 'Tilbake til kamera';
@@ -186,20 +209,45 @@ async function startCamera() {
     if ($('start').hidden) message('Kameraet startet ikke', why); else { $('loadtext').textContent = why; }
   }
 }
-function showPhoto(w, h, draw, at) {
+function showPhoto(w, h, draw, at, frames = [still]) {
   still.width = w; still.height = h;
   draw(still.getContext('2d'));
   enter('photo');
+  shots = frames;
   if (at) { zoom = at.zoom; center = at.center; } else center = { x: w / 2, y: h / 2 };
   layout(); tick();
 }
-function freeze() {
-  const s = size();
-  if (!s.w) return;
+const wait = ms => new Promise(done => setTimeout(done, ms));
+async function freeze() {
+  const s = size(), from = track;
+  if (!s.w || bursting) return;
   // Behold nøyaktig samme utsnitt som i direktebildet.
-  const side = ringBox().d / scale(), at = { zoom: Math.max(1, Math.min(s.w, s.h) / side), center: { ...center } };
-  showPhoto(s.w, s.h, c => c.drawImage(video, 0, 0, s.w, s.h), at);
-  stopCamera();
+  const side = ringSide(), c = { ...center };
+  const at = { zoom: Math.max(1, Math.min(s.w, s.h) / side), center: c };
+  bursting = true;
+  $('shot').disabled = true;
+  message('Tar bilder …', 'Hold telefonen i ro.');
+  try {
+    // Ett enkelt øyeblikk er ofte uskarpt. Ta flere, og behold de skarpeste.
+    let taken = [];
+    for (let i = 0; i < BURST; i++) {
+      if (i) await wait(BURST_MS);
+      if (mode !== 'live' || track !== from) return; // brukeren valgte noe annet imens
+      if (video.videoWidth !== s.w || video.videoHeight !== s.h) break; // telefonen ble snudd
+      const canvas = document.createElement('canvas');
+      canvas.width = s.w; canvas.height = s.h;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      taken = sharpest([...taken, { canvas, sharp: grab(canvas, side, c).sharp }]);
+    }
+    bursting = false;
+    const frames = taken.map(t => t.canvas);
+    showPhoto(s.w, s.h, ctx => ctx.drawImage(frames[0], 0, 0), at, frames);
+    stopCamera();
+  } finally {
+    bursting = false;
+    $('shot').disabled = false;
+    tick(); // et bilde valgt imens venter fortsatt på svar
+  }
 }
 $('go').onclick = startCamera;
 $('shot').onclick = () => mode === 'live' ? freeze() : startCamera();
@@ -212,8 +260,8 @@ $('file').onchange = async e => {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    const k = photoShrink(img.naturalWidth, img.naturalHeight);
+    const w = Math.max(1, Math.floor(img.naturalWidth * k)), h = Math.max(1, Math.floor(img.naturalHeight * k));
     showPhoto(w, h, c => { c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, w, h); });
     stopCamera();
     hint('Dra og zoom til fuglen fyller ringen');
@@ -233,17 +281,19 @@ async function applyHwZoom() {
       const want = Math.min(zoomCaps.max, Math.max(1, zoomCaps.min, zoom));
       if (!track || Math.abs(want - hwZoom) < 0.05) break;
       await track.applyConstraints({ advanced: [{ zoom: want }] });
-      hwZoom = want; layout();
+      hwZoom = want; newView(); layout();
     }
   } catch { zoomCaps = null; hwZoom = 1; layout(); }
   zoomBusy = false;
 }
+const maxZoom = () => mode === 'photo' ? photoMaxZoom(still.width, still.height) : LIVE_MAX_ZOOM;
 function setZoom(z) {
-  zoom = Math.min(MAX_ZOOM, Math.max(1, z));
+  if (bursting) return;
+  zoom = Math.min(maxZoom(), Math.max(1, z));
   layout();
-  if (mode === 'live') applyHwZoom(); else photoChanged();
+  if (mode === 'live') { newView(); applyHwZoom(); } else photoChanged();
 }
-$('zoom').onclick = () => setZoom(zoom < 1.95 ? 2 : zoom < 3.95 ? 4 : zoom < 7.95 ? 8 : 1);
+$('zoom').onclick = () => setZoom(nextZoom(zoom, maxZoom()));
 const pts = new Map();
 const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 stage.addEventListener('pointerdown', e => {

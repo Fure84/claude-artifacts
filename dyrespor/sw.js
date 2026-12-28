@@ -1,6 +1,6 @@
 // Gjør at appen åpner uten nett. Øk tallet når du endrer filene.
-const V = 'dyrespor-1';
-const FILER = ['./', 'index.html', 'app.js', 'font.woff2', 'ikon.png', 'manifest.webmanifest'];
+const V = 'dyrespor-2';
+const FILER = ['./', 'index.html', 'app.js?v=2', 'font.woff2', 'ikon.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILER))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(n => Promise.all(n.filter(x => x.startsWith('dyrespor-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));

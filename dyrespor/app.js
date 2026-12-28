@@ -326,13 +326,14 @@ const TEKST = {
   _menneske: ['a human boot print or shoe print', 'ski tracks or tire tracks'],
   _ingen: ['a photo of an object or a room', 'a landscape or ground without any footprints'],
 };
-let klassifiserer = null;
+let klassifiserer = null, henter = null;
 const lest = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const skriv = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 
-async function hentModell() {
-  if (klassifiserer) return klassifiserer;
-  status('Henter bildemodellen …', { fremdrift: 0 });
+/* Forsiden og analysen deler samme nedlasting. */
+function hentModell() { return klassifiserer ? Promise.resolve(klassifiserer) : henter ||= lastModell().finally(() => { henter = null; }); }
+async function lastModell() {
+  modellMelding('Henter bildemodellen …', { fremdrift: 0 });
   const { pipeline } = await import(TF);
   const filer = {};
   klassifiserer = await pipeline('zero-shot-image-classification', MODELL, {
@@ -341,7 +342,7 @@ async function hentModell() {
       if (p.status !== 'progress' || !p.total) return;
       filer[p.file] = [p.loaded, p.total];
       const [a, b] = Object.values(filer).reduce((s, x) => [s[0] + x[0], s[1] + x[1]], [0, 0]);
-      status(`Henter bildemodellen: ${Math.round(a / 1e6)} av ${Math.round(b / 1e6)} MB`, { fremdrift: a / b });
+      modellMelding(`Henter bildemodellen: ${Math.round(a / 1e6)} av ${Math.round(b / 1e6)} MB`, { fremdrift: a / b });
     },
   });
   skriv('spor.modell', '1'); return klassifiserer;
@@ -408,8 +409,19 @@ async function claude() {
 }
 
 /* ───────── Kjør ───────── */
-function status(t, { feil, fremdrift } = {}) {
-  const s = $('#status'); s.classList.toggle('feil', !!feil); s.textContent = t;
+function modellMelding(t, v) { status(t, v); status(t, v, $('#modellStatus')); }
+function visModellBoks() {
+  const klar = !!lest('spor.modell'); $('#hentModell').hidden = klar;
+  if (klar) status('Bildemodellen er lastet ned og virker uten nett.', {}, $('#modellStatus'));
+}
+$('#hentModell').onclick = async e => {
+  const k = e.currentTarget; k.disabled = true;
+  try { await hentModell(); status(''); visModellBoks(); oppdaterKnapp(); }
+  catch (f) { console.error(f); modellMelding(`Nedlastingen stoppet (${f.message}). Sjekk nettet og prøv igjen.`, { feil: true }); }
+  finally { k.disabled = false; }
+};
+function status(t, { feil, fremdrift } = {}, s = $('#status')) {
+  s.classList.toggle('feil', !!feil); s.textContent = t;
   if (fremdrift !== undefined) { const p = document.createElement('progress'); p.max = 1; p.value = fremdrift; p.setAttribute('aria-label', 'Nedlasting'); s.append(p); }
 }
 const motor = () => lest('spor.motor') === 'claude' && nokkel() ? 'claude' : 'lokal';
@@ -504,6 +516,7 @@ function vis() {
   $$('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + (v === 'analyse' ? 'hjem' : v)));
   $$('nav a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
   if (!$('#kamera').hidden) stoppKamera();
+  if (v === 'hjem') visModellBoks();
   if (v === 'funn') visFunn(); scrollTo(0, 0);
 }
 addEventListener('hashchange', vis); vis();

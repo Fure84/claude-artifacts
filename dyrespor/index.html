@@ -37,7 +37,7 @@ nav a[aria-current]{color:var(--dyp);border-color:var(--dyp)}
 
 /* forside */
 #hjem{position:relative;min-height:100vh;min-height:100dvh;max-width:none;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:1rem}
-#hjem .loype{position:absolute;inset:0 0 auto;width:100%;height:calc(100% - 330px);z-index:0}
+#hjem .loype{position:absolute;inset:0 0 auto;width:100%;height:calc(100% - 390px);z-index:0}
 #hjem>:not(.loype){position:relative;z-index:1}
 #hjem p{max-width:34ch}
 #hjem>:not(.loype){width:100%;max-width:680px;margin-inline:auto}
@@ -119,6 +119,7 @@ dialog::backdrop{background:rgba(23,50,72,.55)}
     <button class="knapp" data-velg>Velg bilde</button>
   </div>
   <p id="hjemStatus" role="status" class="liten"></p>
+  <div id="modellBoks"><button class="tekstknapp" id="hentModell">Last ned bildemodellen (ca. 150 MB)</button><div id="modellStatus" role="status" class="liten"></div></div>
 </section>
 
 <section id="analyse" class="vis" data-vis hidden>
@@ -205,6 +206,6 @@ dialog::backdrop{background:rgba(23,50,72,.55)}
   </form>
 </dialog>
 
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

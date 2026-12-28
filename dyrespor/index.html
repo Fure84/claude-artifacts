@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hvem gikk her?</title>
+<meta name="description" content="Ta bilde av et dyrespor og finn ut hvem som har gått der.">
+<meta name="theme-color" content="#dfe8ee">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon.png">
+<link rel="apple-touch-icon" href="ikon.png">
+<style>
+@font-face{font-family:"Familjen Grotesk";src:url(font.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--sno:#dfe8ee;--flate:#f6f9fb;--skygge:#a9bfcd;--dyp:#173248;--dempet:#4a6375;--gran:#1d5c4a;--mynt:#f2c230;--spor:#d32f45;--linje:#c3d2dc;
+ color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font:400 1.0625rem/1.45 "Familjen Grotesk",system-ui,sans-serif;color:var(--dyp);background:var(--sno);-webkit-text-size-adjust:100%}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(2.6rem,13vw,4.4rem);line-height:.95;letter-spacing:-.035em;font-weight:700}
+h2{font-size:1.75rem;line-height:1.1;letter-spacing:-.02em}
+h3{font-size:1.125rem;line-height:1.25}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--mynt);outline-offset:2px;box-shadow:0 0 0 2px var(--dyp)}
+a{color:var(--gran)}
+.knapp{min-height:50px;padding:.6rem 1.15rem;border:2px solid var(--dyp);border-radius:8px;background:transparent;font-weight:600}
+.knapp.hoved{background:var(--dyp);color:#fff}
+.knapp:disabled{opacity:.5;cursor:default}
+.dempet{color:var(--dempet)}
+.liten{font-size:.9375rem}
+.vis{padding:max(1.25rem,env(safe-area-inset-top)) 1.25rem calc(6rem + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;background:var(--flate);border-top:1px solid var(--linje);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:.95rem .5rem;text-decoration:none;color:var(--dempet);font-weight:600;border-top:3px solid transparent;margin-top:-1px}
+nav a[aria-current]{color:var(--dyp);border-color:var(--dyp)}
+
+/* forside */
+#hjem{position:relative;min-height:100vh;min-height:100dvh;max-width:none;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:1rem}
+#hjem .loype{position:absolute;inset:0 0 auto;width:100%;height:calc(100% - 330px);z-index:0}
+#hjem>:not(.loype){position:relative;z-index:1}
+#hjem p{max-width:34ch}
+#hjem>:not(.loype){width:100%;max-width:680px;margin-inline:auto}
+.valg{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.4rem}
+
+/* kamera */
+#kamera{position:fixed;inset:0;z-index:10;background:#0d1e2b;color:#fff}
+#kamera video{width:100%;height:100%;object-fit:cover;display:block}
+#sikte{position:absolute;left:50%;top:44%;width:min(74vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}
+#kamera .hint{position:absolute;top:max(1rem,env(safe-area-inset-top));left:1rem;right:1rem;text-align:center;background:rgba(13,30,43,.72);padding:.6rem .8rem;border-radius:8px}
+#kamera .bunn{position:absolute;left:0;right:0;bottom:0;padding:1rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:linear-gradient(transparent,rgba(13,30,43,.8))}
+#kamera .bunn button:not(#utloser){color:#fff;background:rgba(13,30,43,.6);border:0;border-radius:8px;min-height:48px;padding:0 1rem;font-weight:600;justify-self:start}
+#kamera #lys{justify-self:end!important}
+#utloser{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--dyp)}
+
+/* analyse */
+#bildeboks{position:relative;width:fit-content;max-width:100%;margin:0 auto;line-height:0;user-select:none;-webkit-user-select:none}
+#bildeboks img{max-width:100%;max-height:56vh;border-radius:4px;-webkit-touch-callout:none}
+#maal{position:absolute;inset:0;width:100%;height:100%}
+#maal .grep{touch-action:none;cursor:grab}
+#lupe{position:absolute;top:8px;width:112px;height:112px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--dyp);pointer-events:none;background:#fff}
+.rad{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.stabel{display:grid;gap:1rem}
+.stabel.stor{gap:1.75rem}
+#analyse .topp{display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem}
+.tekstknapp{background:none;border:0;padding:.7rem 0;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;font-weight:600;margin-bottom:.5rem}
+.brikker{display:flex;flex-wrap:wrap;gap:.45rem}
+.brikker label{position:relative}
+.brikker input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.brikker span{display:block;padding:.6rem .85rem;border:1.5px solid var(--skygge);border-radius:6px;background:var(--flate);font-size:1rem}
+.brikker input:checked+span{background:var(--dyp);border-color:var(--dyp);color:#fff}
+.brikker input:focus-visible+span{outline:3px solid var(--mynt);outline-offset:2px}
+.felt{display:grid;gap:.35rem;font-weight:600}
+.felt input,.felt select{min-height:48px;padding:.4rem .7rem;border:1.5px solid var(--skygge);border-radius:6px;background:var(--flate);font-weight:400;width:100%}
+.pynt-mynt,.pynt-spor{display:inline-block;width:1.5em;height:.32em;border-radius:2px;vertical-align:middle;margin-right:.35em}
+.pynt-mynt{background:var(--mynt);box-shadow:0 0 0 1px var(--dyp)}.pynt-spor{background:var(--spor)}
+#status:empty{display:none}
+#status{padding:.8rem 1rem;background:var(--flate);border-left:4px solid var(--dyp)}
+#status.feil{border-color:var(--spor)}
+progress{width:100%;height:8px;accent-color:var(--dyp);display:block;margin-top:.5rem}
+.vinner{display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:center}
+.vinner h2{font-size:clamp(2.2rem,11vw,3.4rem);line-height:1}
+.andre{list-style:none;margin:0;padding:0}
+.andre li{border-top:1px solid var(--skygge)}
+.andre button,.artrad{width:100%;text-align:left;background:none;border:0;display:grid;align-items:center;gap:.9rem}
+.andre button{grid-template-columns:52px 1fr auto;padding:.6rem 0;min-height:64px}
+.trekk{margin:0;padding-left:1.15rem}.trekk li{margin:.3rem 0}
+
+/* arter */
+#artliste{list-style:none;margin:1rem 0 0;padding:0}
+#artliste li{border-top:1px solid var(--skygge)}
+.artrad{grid-template-columns:160px 1fr;padding:.7rem 0;min-height:60px}
+.artrad .tegn{display:flex;justify-content:center}
+@media(max-width:380px){.artrad{grid-template-columns:130px 1fr}}
+
+/* funn */
+#funnliste{list-style:none;margin:1rem 0;padding:0}
+#funnliste li{display:grid;grid-template-columns:96px 1fr;gap:1rem;padding:.9rem 0;border-top:1px solid var(--skygge)}
+#funnliste img{width:96px;height:96px;object-fit:cover;border-radius:4px}
+
+dialog{border:0;padding:1.5rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));margin:auto auto 0;width:100%;max-width:560px;max-height:88dvh;overflow:auto;background:var(--flate);color:inherit;border-radius:14px 14px 0 0}
+dialog::backdrop{background:rgba(23,50,72,.55)}
+@media(min-width:620px){dialog{margin:auto;border-radius:14px}}
+.valgboks{display:grid;grid-template-columns:auto 1fr;gap:.2rem .7rem;align-items:start;padding:.8rem 0}
+.valgboks input{width:22px;height:22px;margin:.1rem 0;accent-color:var(--dyp)}
+</style>
+</head>
+<body>
+
+<main>
+<section id="hjem" class="vis" data-vis>
+  <svg class="loype" aria-hidden="true" preserveAspectRatio="xMidYMin meet" viewBox="0 0 400 430"></svg>
+  <h1>Hvem gikk her?</h1>
+  <p>Ta bilde av sporet, mål det med en mynt og få forslag til dyr.</p>
+  <div class="valg">
+    <button class="knapp hoved" id="apneKamera">Åpne kamera</button>
+    <button class="knapp" data-velg>Velg bilde</button>
+  </div>
+  <p id="hjemStatus" role="status" class="liten"></p>
+</section>
+
+<section id="analyse" class="vis" data-vis hidden>
+  <div class="topp">
+    <button class="tekstknapp" id="nytt">Nytt bilde</button>
+    <button class="tekstknapp" id="innstillinger">Innstillinger</button>
+  </div>
+  <div id="bildeboks">
+    <img id="bilde" alt="Bildet ditt av sporet" draggable="false">
+    <svg id="maal" hidden></svg>
+    <canvas id="lupe" width="224" height="224" hidden></canvas>
+  </div>
+  <div class="stabel stor" style="margin-top:1.25rem">
+    <div class="stabel">
+      <button class="knapp hoved" id="kjennIgjen">Kjenn igjen sporet</button>
+      <div id="status" role="status"></div>
+    </div>
+
+    <div id="resultat" class="stabel" aria-live="polite" hidden></div>
+
+    <div class="stabel">
+      <h2>Gjør svaret sikrere</h2>
+      <div class="stabel" style="gap:.6rem">
+        <div class="rad"><button class="knapp" id="malKnapp" aria-expanded="false">Mål sporet i bildet</button></div>
+        <div id="malHjelp" class="stabel" style="gap:.7rem" hidden>
+          <p class="liten"><span class="pynt-mynt"></span>Dra den gule linjen tvers over gjenstanden du kjenner størrelsen på.<br>
+          <span class="pynt-spor"></span>Dra den røde fra hæl til tåspiss, uten klørne. På fugl og hjortedyr måler du hele avtrykket.</p>
+          <label class="felt">Gjenstand i bildet
+            <select id="ref">
+              <option value="2.75">20-krone</option><option value="2.4">10-krone</option>
+              <option value="2.6">5-krone</option><option value="2.1">1-krone</option>
+              <option value="8.56">Bankkort, langsiden</option><option value="egen">Noe annet</option>
+            </select></label>
+          <label class="felt" id="egenFelt" hidden>Lengden på gjenstanden i cm<input id="egen" inputmode="decimal" value="10"></label>
+        </div>
+        <label class="felt">Lengden på sporet i cm
+          <input id="lengde" inputmode="decimal" placeholder="For eksempel 6,5" autocomplete="off"></label>
+      </div>
+      <fieldset id="fTaer"><legend>Hva ser du i avtrykket?</legend><div class="brikker"></div></fieldset>
+      <fieldset id="fKlor"><legend>Ser du klomerker?</legend><div class="brikker"></div></fieldset>
+    </div>
+  </div>
+</section>
+
+<section id="arter" class="vis" data-vis hidden>
+  <h2>Spor i samme målestokk</h2>
+  <p class="dempet" style="margin-top:.4rem">Tegningene er forenklet, men størrelsene kan sammenlignes. Trykk på en art for kjennetegn.</p>
+  <fieldset id="fFilter" style="margin-top:1rem"><legend>Vis</legend><div class="brikker"></div></fieldset>
+  <ul id="artliste"></ul>
+</section>
+
+<section id="funn" class="vis" data-vis hidden>
+  <h2>Mine funn</h2>
+  <p class="dempet" style="margin-top:.4rem">Lagres bare i denne nettleseren.</p>
+  <ul id="funnliste"></ul>
+</section>
+</main>
+
+<div id="kamera" role="dialog" aria-label="Kamera" hidden>
+  <video playsinline muted autoplay></video>
+  <svg id="sikte" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="1.2" aria-hidden="true"><path d="M2 18V2h16M82 2h16v16M98 82v16H82M18 98H2V82"/></svg>
+  <p class="hint">Legg en mynt ved sporet og hold mobilen rett over</p>
+  <div class="bunn"><button id="lukkKamera">Lukk</button><button id="utloser" aria-label="Ta bilde"></button><button id="lys" aria-pressed="false" hidden>Lys</button></div>
+</div>
+
+<nav aria-label="Hovedmeny"><a href="#hjem">Kamera</a><a href="#arter">Arter</a><a href="#funn">Funn</a></nav>
+<input type="file" id="fil" accept="image/*" hidden>
+
+<dialog id="artDialog" aria-labelledby="artNavn"></dialog>
+
+<dialog id="oppsett" aria-labelledby="oppsettTittel">
+  <form method="dialog" class="stabel">
+    <h2 id="oppsettTittel">Gjenkjenning</h2>
+    <div>
+      <label class="valgboks"><input type="radio" name="motor" value="lokal"><span><b>På telefonen</b><br><span class="liten dempet">Gratis. Bildet blir på telefonen. Laster ned rundt 150 MB første gang. Finner dyregruppen, og trenger mål for å skille artene.</span></span></label>
+      <label class="valgboks"><input type="radio" name="motor" value="claude"><span><b>Claude</b><br><span class="liten dempet">Ser på detaljene og foreslår arter direkte. Krever nett og egen API-nøkkel, og du betaler per bilde. Bildet sendes til Anthropic.</span></span></label>
+    </div>
+    <div id="nokkelFelt" class="stabel">
+      <label class="felt">API-nøkkel<input id="nokkel" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+      <label class="felt">Modell<select id="modell"><option value="claude-sonnet-5-6">Sonnet 5.6</option><option value="claude-opus-5-6">Opus 5.6</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></label>
+      <label class="valgboks" style="padding:0"><input type="checkbox" id="husk"><span>Husk nøkkelen på denne enheten<br><span class="liten dempet">Andre sider på samme github.io-adresse kan da lese den. Bruk en egen nøkkel med lav forbruksgrense.</span></span></label>
+    </div>
+    <button class="knapp hoved" value="lagre">Lagre</button>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

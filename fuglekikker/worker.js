@@ -1,7 +1,7 @@
 // Kjører fuglemodellen utenfor hovedtråden, slik at kamerabildet ikke hakker.
 import * as ort from './vendor/ort.wasm.min.mjs';
-import { SPECIES } from './species.js';
-import { blend, keep } from './frames.js';
+import { SPECIES } from './species.js?v=2';
+import { blend, keep } from './frames.js?v=2';
 
 const CACHE = 'fuglekikker-modell-1';
 const FILES = [

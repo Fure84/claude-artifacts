@@ -1,4 +1,4 @@
-import { BURST, LIVE_MAX_ZOOM, nextZoom, photoMaxZoom, photoShrink, sharpest, sharpness } from './frames.js';
+import { BURST, LIVE_MAX_ZOOM, nextZoom, photoMaxZoom, photoShrink, sharpest, sharpness } from './frames.js?v=2';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), video = $('video'), still = $('still');
@@ -17,7 +17,7 @@ let min = 70;
 try { min = Math.min(95, Math.max(10, +localStorage.getItem('fk-min') || 70)); } catch {}
 
 /* ---------- Modellen ---------- */
-const worker = new Worker('./worker.js', { type: 'module' });
+const worker = new Worker('./worker.js?v=2', { type: 'module' });
 worker.onmessage = ({ data: m }) => {
   if (m.type === 'progress') {
     const f = m.done / m.total;
@@ -46,7 +46,9 @@ worker.onmessage = ({ data: m }) => {
   }
 };
 worker.onerror = e => {
-  $('loadtext').textContent = `Nettleseren klarte ikke å starte modellen. (${e.message || 'ukjent feil'})`;
+  const text = 'Fuglemodellen stoppet. Last siden på nytt.', why = e.message || 'ukjent feil';
+  $('loadtext').textContent = `${text} (${why})`;
+  message(text, why); // startskjermen kan være skjult
 };
 worker.postMessage({ type: 'load' });
 
@@ -127,10 +129,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 function newView() { view++; best = null; shotNo = 0; }
 let pending;
 function photoChanged() { // vent til fingeren er i ro
-  newView();
-  shotNo = shots.length;
+  shotNo = shots.length; // ikke start på flere bilder, men vis svaret som er underveis
   clearTimeout(pending);
-  pending = setTimeout(() => { shotNo = 0; tick(); }, 180);
+  pending = setTimeout(() => { newView(); tick(); }, 180);
 }
 
 /* ---------- Svar ---------- */

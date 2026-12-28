@@ -9,6 +9,8 @@ Alt kjører i nettleseren. Ingen bilder sendes noe sted.
 - `app.js`, `index.html`: kamera, zoom og visning.
 - `sw.js`: gjør at siden virker uten nett. Øk tallet i `SHELL` når filer i `vendor/` endres.
 
+Øk `?v=` alle steder (`index.html`, `app.js`, `worker.js`) når et skript endres. Ellers kan mobilen blande gamle og nye filer.
+
 Test lokalt: `python3 -m http.server`, og åpne `http://localhost:8000/fuglekikker/`.
 Enhetstester: `node --test fuglekikker/test/*.mjs`.
 
